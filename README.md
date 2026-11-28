@@ -11,8 +11,7 @@ Vita Remote has two parts:
 
 > **Unofficial homebrew tool.** Not affiliated with or endorsed by Sony. Made for homebrew development and testing on your own console. Read the [Disclaimer](#disclaimer) before you install it.
 
-![Vita Remote web UI (screenshot placeholder)](docs/screenshot.png)
-<!-- TODO: add docs/screenshot.png (web UI connected to a Vita, no personal data on screen) -->
+![Vita Remote web UI connected to a Vita](docs/screenshot.png)
 
 ## Features
 
