@@ -1,0 +1,6 @@
+head.bin is a copy of resources/head.bin from VitaShell
+(https://github.com/TheOfficialFloW/VitaShell, Copyright (C) 2015-2018 TheFloW),
+licensed GPL-3.0-or-later. It is a data template only; it is NOT linked into
+the plugin. Upload it to ux0:data/pvremote/head.bin only if you want to install
+VPKs that do not contain sce_sys/package/head.bin themselves (most homebrew
+VPKs do not). The plugin fills in TITLE_ID/CONTENT_ID and the digests itself.

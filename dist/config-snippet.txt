@@ -1,0 +1,20 @@
+# Add to ur0:tai/config.txt (if ux0:tai/config.txt exists, taiHEN reads THAT
+# file instead - edit whichever one your console uses). Keep every existing
+# line (henkaku.skprx, Wi-Fi Turbo, ...); add the kernel line at the END of
+# the existing *KERNEL section and the user line under *main.
+
+*KERNEL
+ur0:tai/plusvita_remote_kernel.skprx
+
+*main
+ur0:tai/plusvita_remote.suprx
+
+# OPTIONAL, UNTESTED ON HARDWARE: Settings > Network > "Vita Remote" on/off row. Off by default.
+# To try it, uncomment (own section; it loads only into the Settings app):
+#*NPXS10015
+#ur0:tai/plusvita_remote_settings.suprx
+
+# OPTIONAL, UNTESTED ON HARDWARE: on-screen "REMOTE CONTROL ON" banner (top-left, any app) while the
+# remote is enabled and running. Kernel module; to try it, uncomment and put it at the END of *KERNEL
+# (after plusvita_remote_kernel.skprx). See INSTALL.md "On-screen banner" for recovery.
+#ur0:tai/plusvita_remote_overlay.skprx

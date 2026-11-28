@@ -1,0 +1,6 @@
+{"name": "smoke",
+ "steps": [
+  {"do": "unlock"},
+  {"do": "screenshot", "name": "start"},
+  {"do": "assert_no_crash"}
+ ]}

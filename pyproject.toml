@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vita-remote"
+version = "2.1.0"
+description = "Drive a PS Vita over Wi-Fi: screen, input, install, logs, crashes, local web UI (stdlib only)"
+requires-python = ">=3.8"
+license = {text = "MIT"}
+dependencies = []
+
+[project.scripts]
+vita-remote = "vita_remote:main"
+vita-remote-ui = "vr_launch:main"
+
+[tool.setuptools]
+package-dir = {"" = "client"}
+py-modules = ["vita_api", "vita_remote", "vr_ci", "vr_cli", "vr_crash", "vr_deploy", "vr_dev", "vr_extra", "vr_find", "vr_fm", "vr_follow", "vr_info", "vr_init", "vr_launch", "vr_paths", "vr_portable", "vr_screen", "vr_session", "vr_sync", "vr_test", "vr_tf", "vr_tools", "vr_ui", "vr_uidev", "vr_uilive", "vr_uix", "vr_watch"]

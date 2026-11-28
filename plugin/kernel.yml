@@ -1,0 +1,26 @@
+plusvita_remote_kernel:
+  attributes: 0
+  version:
+    major: 2
+    minor: 0
+  main:
+    start: module_start
+    stop: module_stop
+  libraries:
+    SceVitaRemote:
+      syscall: true
+      functions:
+        - pvrPing
+        - pvrStatus
+        - pvrLogWrite
+        - pvrLogRead
+        - pvrLogFlush
+        - pvrFbInfo
+        - pvrShotBand
+        - pvrButtons
+        - pvrTouch
+        - pvrTouchMulti
+        - pvrStick
+        - pvrThreads
+        - pvrFwInfo
+        - pvrModules

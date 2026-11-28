@@ -1,0 +1,14 @@
+{"name": "app_launch",
+ "_note": "Edit title (ABCD12345). First run: `test examples/app_launch.json --record` stores golden/title-screen.png; then compare. mask = clock/FPS-counter areas to ignore.",
+ "steps": [
+  {"do": "unlock"},
+  {"do": "launch", "title": "ABCD12345"},
+  {"do": "wait", "secs": 8},
+  {"do": "screenshot", "name": "after launch"},
+  {"do": "assert_screen", "golden": "title-screen", "threshold": 6, "mask": [[0, 0, 480, 24]]},
+  {"do": "btn", "keys": "cross", "ms": 100},
+  {"do": "wait", "secs": 2},
+  {"do": "assert_fps", "min": 25, "secs": 3},
+  {"do": "assert_no_crash"},
+  {"do": "assert_log_contains", "text": "ready", "source": "app:ABCD12345"}
+ ]}

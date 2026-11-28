@@ -1,0 +1,25 @@
+# secrets and local device data (never commit)
+token.txt
+*.token
+backup/
+fixtures-private/
+*.psp2dmp
+config.json
+status.txt
+boot.log
+kernel.log
+overlay.log
+lockref.bin
+bug*.zip
+.env
+.vita-remote/
+
+# build output
+release-out/
+dist-app/
+build/
+*.egg-info/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
