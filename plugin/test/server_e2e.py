@@ -81,6 +81,30 @@ def main(binary, root):
             assert cut and time.monotonic() - t0 < 3.5, "trickling unauthenticated client was not cut off"
             z.close()
         time.sleep(1.3)
+        # silent clients (connect, send nothing) fill all 3 slots; with socket timeouts that never
+        # fire (fw 3.65 model, FTP_SHIM_NO_TIMEO) the auth deadline alone must free them
+        mute = [socket.create_connection(("127.0.0.1", port), timeout=5) for _ in range(3)]
+        t0 = time.monotonic()
+        assert C(port).first.startswith("err busy")
+        time.sleep(1.5 + 1.0 + 0.3)           # auth deadline + failed-auth delay + reap
+        x = C(port)
+        assert x.first == "ok" and x.cmd("ping") == "pong", "silent clients still hold the slots"
+        assert time.monotonic() - t0 < 4
+        x.close()
+        for z in mute:
+            assert z.recv(64) in (b"err auth\n", b"")
+            z.close()
+        time.sleep(0.3)
+        # vanished peer mid-`shot`: asks for far more than the socket buffers hold and never reads;
+        # its send must give up (stall deadline, 1 s here) instead of holding the command lock
+        v, w = C(port), C(port)
+        v.s.sendall(b"shot\n" * 200)
+        time.sleep(0.5)
+        t0 = time.monotonic()
+        assert w.cmd("ping") == "pong" and time.monotonic() - t0 < 3, "stalled shot holds the lock"
+        w.close()
+        v.s.close()
+        time.sleep(0.3)
         a, b, c = C(port), C(port), C(port)
         assert (a.first, b.first, c.first) == ("ok", "ok", "ok")
         assert C(port).first.startswith("err busy")          # 4th client refused
@@ -132,7 +156,7 @@ def main(binary, root):
     finally:
         if p.poll() is None:
             p.kill()
-    print("server e2e OK: auth, 3 clients + busy, single stream owner, commands during stream, "
+    print("server e2e OK: auth, silent clients cut, stalled shot cut, 3 clients + busy, single stream owner, commands during stream, "
           "session counting, slot reuse, shutdown")
 
 

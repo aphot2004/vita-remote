@@ -2,6 +2,12 @@
 
 "HW" = verified on hardware (real fw 3.65 Enso; HENkaku spoofs 3.73 to user land). "Host" = unit/fake-server tested only, never run on a Vita.
 
+## v2.2.0: open mode, banner toggle, activity line, stability (HW: real fw 3.65)
+- No `token.txt` = open mode (any `auth` line, any FTP password). A token file, if present, is enforced; an invalid or unreadable one refuses everything (no fail-open). The plugin no longer generates a token.
+- Settings: "Show on-screen banner" toggle (`ux0:data/pvremote/overlay.off`). Overlay: activity line from `status.txt` `act=` under the banner.
+- Server: non-blocking recv/send with deadlines (fw 3.65 blocked recv may never time out), per-client socket close, atomic `status.txt`; overlay logs on change only; Settings `text_hook` early-outs for non-pv ids.
+- Client: token optional everywhere (CLI, web UI, `vita_api`), `redact()` ignores tokens under 16 chars.
+
 ## v2.1.0: public release packaging (Host only, client only; plugin binaries unchanged)
 - Standalone apps (PyInstaller, `packaging/`): macOS `Vita Remote.app` in a `.dmg`, Windows `VitaRemote.exe`, Linux `vita-remote-linux-x86_64`. Double-click starts the web UI on 127.0.0.1 (free port if 8080 is busy), opens the browser and keeps a window with the URL (macOS: Terminal; Ctrl+C or closing it quits). Any argument runs the CLI (`selftest`, `install-fresh`, ...); plugin files are bundled for `install-fresh`.
 - Web UI remembers the Vita IP typed in the browser across ports (launcher `config.json`; never the token). UI server skips the reverse-DNS lookup in `HTTPServer.server_bind` (stalled startup ~35 s in the packaged app).

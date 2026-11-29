@@ -58,11 +58,9 @@ Use your Vita's IP instead of `192.168.1.50` (IP addresses in these docs are exa
 
 **Option B, by hand.** Copy the files with VitaShell's FTP as described in [dist/INSTALL.md](dist/INSTALL.md) and add the lines from `config-snippet.txt` to `ur0:tai/config.txt`.
 
-### 2. Reboot and get the token
+### 2. Reboot
 
-Reboot the Vita. The first start can take a few minutes. Then, in VitaShell FTP, download `ux0:data/pvremote/token.txt`. It is the password for your Vita: keep it private.
-
-To switch Vita Remote on or off later, use **Settings > Network > Vita Remote** on the Vita (needs the optional Settings module, see [dist/INSTALL.md](dist/INSTALL.md)), or create/delete `ux0:data/pvremote/enabled`.
+Reboot the Vita. The first start can take a few minutes. There is no password by default: anyone on your Wi-Fi can connect (see [Disclaimer](#disclaimer)). To require one, put 16-64 characters of `[0-9A-Za-z_-]` in `ux0:data/pvremote/token.txt` and reboot, then paste it into **Token** in the app.
 
 ### 3. Start the app and connect
 
@@ -74,7 +72,7 @@ Download the app for your computer from [Releases](../../releases):
 | Windows | `Vita-Remote-<ver>-Windows.zip` | Unzip, double-click `VitaRemote.exe`. SmartScreen warns about an unknown publisher: **More info > Run anyway**. |
 | Linux | `Vita-Remote-<ver>-Linux-x86_64.tar.gz` | `tar xzf ...`, then `./vita-remote-linux-x86_64`. |
 
-Double-click the app. A window shows the address (for example `http://127.0.0.1:8080/`, or another port if 8080 is taken) and your browser opens it. Enter the Vita's IP, paste the contents of `token.txt` into **Token**, press **Connect**. The app remembers the IP (never the token). Keep the window open while you work; close it or press **Ctrl+C** to quit.
+Double-click the app. A window shows the address (for example `http://127.0.0.1:8080/`, or another port if 8080 is taken) and your browser opens it. Enter the Vita's IP and press **Connect** (fill **Token** only if you made a `token.txt`). The app remembers the IP (never the token). Keep the window open while you work; close it or press **Ctrl+C** to quit.
 
 Next: [docs/USAGE.md](docs/USAGE.md) walks through every tab. Problems: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
@@ -105,7 +103,7 @@ After every reboot the Vita sits on the lock screen, and apps cannot be launched
 - **For homebrew development and testing on your own console.** It is not for piracy and does not help bypass DRM or copy protection. Do not use it for that.
 - **Use at your own risk.** Kernel and shell plugins can crash the Vita, cause boot loops or lose data. Back up `ur0:tai/config.txt` and your saves first.
 - **Recovery:** hold **L** while powering on to skip all plugins. Then start VitaShell, press SELECT for FTP (port 1337) and restore `config.txt` from the backup, or remove the `plusvita_remote` lines. Creating `ur0:data/pvremote/disable` also makes the plugin do nothing.
-- **Network exposure.** While it is on, anyone on the same network who has the token can see the screen, press buttons, install apps and read or change files. Traffic is cleartext TCP (no TLS). Use it only on networks you trust, and **turn it OFF when you are not developing** (Settings toggle or delete `ux0:data/pvremote/enabled`; off means nothing runs). The token file is a secret: do not share, commit or paste it.
+- **Network exposure.** While it is on, anyone on the same network can (unless you set a `token.txt`) see the screen, press buttons, install apps and read or change files. Traffic is cleartext TCP (no TLS). Use it only on networks you trust, and **turn it OFF when you are not developing** (Settings toggle or delete `ux0:data/pvremote/enabled`; off means nothing runs). If you set a token, keep it secret.
 - **The installer edits `config.txt`.** `install-fresh` makes a backup on the Vita (`config.txt.bak-<time>`) and on your computer first.
 - **Firmware note.** HENkaku reports 3.73 to apps even on consoles that really run 3.65 (Enso). `vita-remote doctor` and the Device panel show the real version.
 - **Unsigned apps.** The desktop apps are not code-signed. macOS Gatekeeper and Windows SmartScreen will warn. Download only from this repository's Releases page and check `SHA256SUMS.txt`.

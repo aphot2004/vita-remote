@@ -11,8 +11,8 @@ static int g_test_port;
 #undef PVR_PORT
 #define PVR_PORT g_test_port
 #define BOOT_DELAY_US 0
-#define AUTH_TIMEO_US 400000        /* short, so the slowloris test is fast */
-#define AUTH_DEADLINE_US 1500000
+#define AUTH_DEADLINE_US 1500000    /* short, so the slowloris/silent-client tests are fast */
+#define SEND_STALL_US 1000000
 
 /* ---- what server.c needs beyond the shared shims ---- */
 typedef struct { SceSize size; char versionString[16]; unsigned version, unk; } SceKernelSystemSwVersion;
@@ -40,6 +40,8 @@ int sceKernelUnlockMutex(SceUID m, int n) { return pthread_mutex_unlock(&g_mx[m]
 int sceKernelTryLockMutex(SceUID m, int n) { return pthread_mutex_trylock(&g_mx[m]) ? -1 : 0; }
 
 int pvrStick(unsigned p, int h);
+void act_set(const char *label) { (void)label; }
+
 /* pvrStick plays a syscall missing from an older kernel module (unconnected stub). */
 int imp_ok(const void *fn) { return fn != (const void *)pvrStick; }
 void *resolve_or_weak(const char *m, uint32_t l, uint32_t n, const void *w) { return (void *)w; }

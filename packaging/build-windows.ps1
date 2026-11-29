@@ -1,6 +1,6 @@
 # Build VitaRemote.exe and Vita-Remote-<ver>-Windows.zip into release-out\.
-# Usage (PowerShell, repo root or anywhere): packaging\build-windows.ps1 [-Version 2.1.0]
-param([string]$Version = $(if ($env:VR_VERSION) { $env:VR_VERSION } else { "2.1.0" }))
+# Usage (PowerShell, repo root or anywhere): packaging\build-windows.ps1 [-Version 2.2.0]
+param([string]$Version = $(if ($env:VR_VERSION) { $env:VR_VERSION } else { "2.2.0" }))
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 $Version = $Version.TrimStart("v")

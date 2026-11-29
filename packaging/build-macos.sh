@@ -3,7 +3,7 @@
 # Usage: packaging/build-macos.sh [version]   (needs python3; installs PyInstaller into release-out/.venv if missing)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VER=${1:-${VR_VERSION:-2.1.0}}; VER=${VER#v}
+VER=${1:-${VR_VERSION:-2.2.0}}; VER=${VER#v}
 OUT=release-out
 PYI=$(command -v pyinstaller || true)
 if [ -z "$PYI" ]; then

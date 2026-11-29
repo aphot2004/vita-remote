@@ -36,11 +36,13 @@
 #include <psp2kern/display.h>
 #include <taihen.h>
 #include "ovl_draw.h"
+#include "../pvstatus.h"
 
 #define DIR_UX0   "ux0:data/pvremote"
 #define DIR_UR0   "ur0:data/pvremote"
 #define POLL_US   (2 * 1000 * 1000)
 #define LOG_MAX   (256 * 1024)
+#define LOG_EVERY 150                 /* polls (~5 min) between log lines while nothing changes */
 
 #define NID_LIB_DISPLAY_DRV  0x9FED47AC   /* SceDisplayForDriver (vita-headers db/360) */
 #define NID_SET_FB_INTERNAL  0x16466675   /* ksceDisplaySetFrameBufInternal            */
@@ -58,6 +60,8 @@ static volatile int g_run;
 static volatile int g_show;
 static volatile int g_parked;                 /* plugin switched off: the hook only chains on */
 static volatile int g_prim = -1;              /* primary head, refreshed by the thread (-1 = unknown) */
+static uint32_t g_act[2][OVL_BOX_W * OVL_ACT_H];   /* activity strip, double-buffered: the thread renders the idle one */
+static volatile int g_act_cur = -1;           /* buffer the hook copies, -1 = no strip */
 static uint32_t g_box[OVL_BOX_W * OVL_BOX_H];  /* pre-rendered at module_start, read-only afterwards */
 
 /* Hook diagnostics: written by the hook (racy increments are fine), read by the thread. */
@@ -83,6 +87,13 @@ static void draw(uint32_t base, uint32_t pitch)
 			return;
 		}
 	}
+	int ai = g_act_cur;
+	if (ai == 0 || ai == 1)
+		for (int y = 0; y < OVL_ACT_H; y++) {
+			void *a = (void *)(uintptr_t)ovl_row_addr(base, pitch, OVL_BOX_H + y);
+			if (ksceKernelMemcpyKernelToUser(a, &g_act[ai][y * OVL_BOX_W], OVL_BOX_W * 4) < 0)
+				break;
+		}
 	c_drawn++;
 	if (sample) {
 		uint32_t dt = (uint32_t)((uint64_t)ksceKernelGetSystemTimeWide() - t0);
@@ -165,13 +176,44 @@ static int exists(const char *path)
 	return ksceIoGetstat(path, &st) >= 0;
 }
 
+/* Current operation: status.txt "act=" line, rendered into the spare buffer only when it changes. */
+static void act_poll(int show)
+{
+	static char cur[OVL_ACT_MAX + 1];
+	static int which;
+	static char buf[PVS_MAX + 1];   /* static: keeps the 0x3000-byte thread stack small (single thread) */
+	char txt[OVL_ACT_MAX + 1];
+	int n = 0;
+	txt[0] = 0;
+	if (show) {
+		SceUID fd = ksceIoOpen(DIR_UX0 "/status.txt", SCE_O_RDONLY, 0);
+		if (fd >= 0) {
+			n = ksceIoRead(fd, buf, PVS_MAX);
+			ksceIoClose(fd);
+		}
+		if (n > 0)
+			pvs_get(buf, n, "act", txt, sizeof(txt));
+	}
+	if (!strcmp(txt, cur))
+		return;
+	strncpy(cur, txt, sizeof(cur) - 1);
+	if (!txt[0]) {
+		g_act_cur = -1;
+		return;
+	}
+	which ^= 1;
+	ovl_render_act(g_act[which], txt);
+	g_act_cur = which;
+}
+
 static int thread_main(SceSize args, void *argp)
 {
 	SceIoStat st;
 	SceDateTime last_mt;
 	SceOff last_size = -1;
 	OvlAlive alive_st = { 0, 0 };
-	int failed = 0;
+	int failed = 0, quiet = 0;
+	unsigned last_key = ~0u;
 	memset(&last_mt, 0, sizeof(last_mt));
 	OLOG("[%u] thread up\n", secs());
 	while (g_run) {
@@ -206,8 +248,19 @@ static int thread_main(SceSize args, void *argp)
 				failed = 1;                       /* fail closed: never retry */
 		}
 		g_show = show && g_hook >= 0;
+		act_poll(g_show);
 		int prim = p_primary_head ? p_primary_head() : -1;
 		g_prim = prim;
+		/* No flash write every 2 s: log on a state change or every LOG_EVERY polls; the counters
+		 * keep accumulating in RAM meanwhile. */
+		unsigned key = (unsigned)(sr >= 0) | (unsigned)alive << 1 | (unsigned)en << 2 | (unsigned)off << 3 |
+		               (unsigned)g_show << 4 | (unsigned)(g_hook >= 0) << 5 | (unsigned)(prim + 1) << 6;
+		if (key == last_key && ++quiet < LOG_EVERY) {
+			ksceKernelDelayThread(POLL_US);
+			continue;
+		}
+		last_key = key;
+		quiet = 0;
 		uint32_t tn = t_n, tm = t_max;
 		uint64_t ts = t_sum;
 		t_n = 0; t_sum = 0; t_max = 0;

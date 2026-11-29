@@ -1,3 +1,12 @@
+## Vita Remote 2.2.0
+
+**No token by default.** Install, reboot, enter the Vita's IP and connect. Anyone on your network can then control the Vita, so use trusted networks only. Want a password? Put 16-64 characters of `[0-9A-Za-z_-]` in `ux0:data/pvremote/token.txt` and reboot (an existing token keeps working).
+
+- **Plugin update required** (all four `.skprx/.suprx` files in the plugin zip; copy over the old ones and reboot).
+- New: Settings > Vita Remote > "Show on-screen banner" toggle, and an activity line under the banner showing the current operation (screenshot, streaming, install progress, launch, input...).
+- Stability: silent or half-open clients can no longer hold server slots or stall other clients; atomic status file; the overlay no longer writes a log line to flash every 2 s; less work per Settings text lookup.
+- Hardware-tested on fw 3.65 Enso: 33 commands, install/launch/killapp/uninstall of a test app, 60 fps with the banner on. Windows/Linux apps are built by CI and not hardware-tested.
+
 ## Vita Remote 2.1.0
 
 Unofficial homebrew tool, not affiliated with Sony. For development and testing on your own HENkaku/Enso PS Vita (fw 3.60-3.74). Read the README Disclaimer before installing: plugins can crash the console, and while the plugin is on, anyone on your network with the token can control the Vita.
@@ -29,7 +38,7 @@ Experimental (simulated devices only): VPK install/uninstall, hot redeploy, shut
 - Apps are not code-signed or notarized; Gatekeeper/SmartScreen warn, some antivirus tools may flag PyInstaller binaries.
 - The Windows and Linux apps were built and smoke-tested in CI only, not used on real machines against a Vita.
 - After a reboot the Vita sits on the lock screen and remote launch does not work until it is unlocked (see the optional NoLockScreen section in the README). The plugin can take about 6 minutes to come up after boot.
-- Traffic is cleartext TCP with a shared token; use trusted networks only and switch the plugin off when not developing.
+- Traffic is cleartext TCP, and by default there is no password (anyone on your network can connect; create `ux0:data/pvremote/token.txt` to require one); use trusted networks only and switch the plugin off when not developing.
 - Up to 3 clients at once; one command at a time.
 - The plugin reports version 2.0 (binaries unchanged from the hardware-tested build).
 

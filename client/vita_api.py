@@ -54,10 +54,10 @@ class VitaRemote:
     # ---- connection
     def connect(self):
         """Open (or reopen) the connection and authenticate."""
-        if not self.ip or not self.token:
-            raise RemoteError("need ip and token (arguments, VITA_IP, VITA_TOKEN or VITA_TOKEN_FILE)")
+        if not self.ip:
+            raise RemoteError("need ip (argument or VITA_IP)")
         self.close()
-        self.c = vr.Client(self.ip, self.token, port=self.port, timeout=self.timeout)
+        self.c = vr.Client(self.ip, self.token or "open", port=self.port, timeout=self.timeout)
         return self
 
     def close(self):

@@ -5,8 +5,10 @@
  * serialized by one mutex (g_buf and the kernel calls are shared); a stream
  * frame is captured under it and sent outside it, and only one client may stream.
  * Every reply is exactly one line, except `shot` (a "ppm <len>"
- * line + binary) and `log` (a "log <len>" line + text). Lines are bounded,
- * sockets have receive/send timeouts, and the listener is recreated whenever
+ * line + binary) and `log` (a "log <len>" line + text). Lines are bounded.
+ * Client sockets are non-blocking and polled against deadlines (same as ftp.c:
+ * on fw 3.65 a blocked recv never woke up, SO_RCVTIMEO or not), so a silent or
+ * vanished peer cannot hold a slot or g_lock. The listener is recreated whenever
  * accept() fails (Wi-Fi down, suspend), so the server comes back by itself. */
 #include <psp2/kernel/clib.h>
 #include <stdarg.h>
@@ -23,14 +25,15 @@
 #include "user.h"
 
 #define LINE_MAX      256
-#ifndef AUTH_TIMEO_US
-#define AUTH_TIMEO_US (5 * 1000 * 1000)       /* per recv while unauthenticated */
-#endif
 #ifndef AUTH_DEADLINE_US
 #define AUTH_DEADLINE_US (8 * 1000 * 1000)    /* total, so a 1-byte/recv trickle cannot hold a slot */
 #endif
 #define IDLE_TIMEO_US (300 * 1000 * 1000)
-#define SEND_TIMEO_US (30 * 1000 * 1000)
+#ifndef SEND_STALL_US
+#define SEND_STALL_US (5 * 1000 * 1000)       /* send without progress (may hold g_lock: keep short) */
+#endif
+#define POLL_US       5000
+#define ERR_AGAIN     0x80410123u
 #ifndef BOOT_DELAY_US
 #define BOOT_DELAY_US (5 * 1000 * 1000)
 #endif
@@ -42,6 +45,7 @@ static SceUID       g_thread = -1;
 static volatile int g_stop;
 static volatile int g_ls = -1;
 static char         g_token[65];
+static int          g_auth;     /* 0 = not loaded (refuse everything), 1 = token required, 2 = open mode */
 static uint8_t      g_buf[PVR_BAND_BYTES];   /* screenshot band / log text (under g_lock) */
 
 typedef struct Conn {
@@ -129,12 +133,19 @@ static int split(char *line, char **argv, int max)
 static int send_all(int s, const void *data, int n)
 {
 	const char *p = data;
+	uint64_t last = sceKernelGetProcessTimeWide();
 	while (n > 0) {
-		int r = g_net.send(s, p, (unsigned)n, 0);
-		if (r <= 0)
+		int r = g_net.send(s, p, (unsigned)n, SCE_NET_MSG_DONTWAIT);
+		if (r > 0) {
+			p += r;
+			n -= r;
+			last = sceKernelGetProcessTimeWide();
+			continue;
+		}
+		if (r == 0 || (unsigned)r != ERR_AGAIN || g_stop ||
+		    sceKernelGetProcessTimeWide() - last > SEND_STALL_US)
 			return -1;
-		p += r;
-		n -= r;
+		sceKernelDelayThread(POLL_US);
 	}
 	return 0;
 }
@@ -155,11 +166,12 @@ static int reply(Conn *c, const char *fmt, ...)
 	return send_all(c->s, line, n);
 }
 
-/* Returns line length, -1 on socket error/timeout, -2 if the line is too long,
- * -3 if nb and no complete line is pending. */
+/* Returns line length, -1 on socket error/deadline/stop, -2 if the line is too long,
+ * -3 if nb and no complete line is pending. Never blocks in recv: polls every 5 ms,
+ * 20 ms once idle for 1 s. */
 static int read_line(Conn *c, char *out)
 {
-	for (;;) {
+	for (int idle = 0;;) {
 		for (int i = 0; i < c->len; i++) {
 			if (c->buf[i] != '\n')
 				continue;
@@ -181,20 +193,20 @@ static int read_line(Conn *c, char *out)
 		if (c->dl && sceKernelGetProcessTimeWide() > c->dl)
 			return -1;
 		int r = g_net.recv(c->s, c->buf + c->len, (unsigned)(sizeof(c->buf) - c->len),
-		                   c->nb ? SCE_NET_MSG_DONTWAIT : 0);
-		if (r < 0 && c->nb && (unsigned)r == 0x80410123u)
-			return -3;
+		                   SCE_NET_MSG_DONTWAIT);
+		if ((unsigned)r == ERR_AGAIN) {
+			if (c->nb)
+				return -3;
+			if (g_stop)
+				return -1;
+			sceKernelDelayThread(++idle > 200 ? 4 * POLL_US : POLL_US);
+			continue;
+		}
 		if (r <= 0)
 			return -1;
 		c->len += r;
+		idle = 0;
 	}
-}
-
-static void set_timeouts(int s, int rcv_us)
-{
-	int snd = SEND_TIMEO_US;
-	g_net.setsockopt(s, SCE_NET_SOL_SOCKET, SCE_NET_SO_RCVTIMEO, &rcv_us, sizeof(rcv_us));
-	g_net.setsockopt(s, SCE_NET_SOL_SOCKET, SCE_NET_SO_SNDTIMEO, &snd, sizeof(snd));
 }
 
 /* ---- token ---- */
@@ -209,6 +221,10 @@ static int token_load(void)
 {
 	char b[80];
 	SceUID fd = sceIoOpen(PVR_TOKEN, SCE_O_RDONLY, 0);
+	if (fd < 0 && fd != (int)0x80010002) {   /* not ENOENT: I/O trouble must never mean "open" */
+		ulog("token: cannot read token.txt (0x%08x); not serving", (unsigned)fd);
+		return -1;
+	}
 	if (fd >= 0) {
 		int n = sceIoRead(fd, b, sizeof(b) - 1);
 		sceIoClose(fd);
@@ -227,32 +243,14 @@ static int token_load(void)
 			}
 		sceClibMemcpy(g_token, b, n);
 		g_token[n] = 0;
+		g_auth = 1;
 		ulog("token: loaded (%d chars)", n);
 		return 0;
 	}
-	/* First run: 128 random bits from the system RNG, as 32 hex chars. */
-	uint8_t rnd[16];
-	if (!imp_ok((const void *)sceKernelGetRandomNumber) ||
-	    sceKernelGetRandomNumber(rnd, sizeof(rnd)) < 0) {
-		ulog("token: RNG unavailable; refusing to create a weak token");
-		return -1;
-	}
-	static const char hex[] = "0123456789abcdef";
-	for (int i = 0; i < 16; i++) {
-		g_token[i * 2] = hex[rnd[i] >> 4];
-		g_token[i * 2 + 1] = hex[rnd[i] & 15];
-	}
-	g_token[32] = 0;
-	ensure_dirs();
-	fd = sceIoOpen(PVR_TOKEN, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
-	if (fd < 0 || sceIoWrite(fd, g_token, 32) != 32) {
-		if (fd >= 0)
-			sceIoClose(fd);
-		ulog("token: could not write token.txt; not serving");
-		return -1;
-	}
-	sceIoClose(fd);
-	ulog("token: generated new token.txt");
+	/* No token.txt: open mode (anyone on the network may connect). Create token.txt to require one. */
+	g_token[0] = 0;
+	g_auth = 2;
+	ulog("token: none set - open mode");
 	return 0;
 }
 
@@ -265,11 +263,15 @@ static int token_ok(const char *given)
 	unsigned diff = (unsigned)(tl ^ gl);
 	for (int i = 0; i < tl; i++)
 		diff |= (unsigned char)(given[i] ^ g_token[i]);
-	return tl >= 16 && diff == 0;
+	if (g_auth == 2)
+		return 1;                                  /* open mode */
+	return g_auth == 1 && tl >= 16 && diff == 0;
 }
 
 int server_token(char *out, int cap)
 {
+	if (g_auth == 0)
+		return -1;          /* nothing loaded: FTP must not come up passwordless */
 	int n = (int)sceClibStrnlen(g_token, sizeof(g_token));
 	if (n >= cap)
 		return -1;
@@ -420,23 +422,20 @@ int pick_fb(const char *arg)
 	return 0;
 }
 
-static void cmd_shot(Conn *c, const char *arg)
+/* Returns -1 when a send failed (peer gone/stalled: close, do not stall again on the next command). */
+static int cmd_shot(Conn *c, const char *arg)
 {
 	int idx = pick_fb(arg);
-	if (idx < 0) {
-		reply(c, "err shot 0x%08x", (unsigned)idx);
-		return;
-	}
+	if (idx < 0)
+		return reply(c, "err shot 0x%08x", (unsigned)idx);
 	int r = pvrShotBand(idx, 0, PVR_SHOT_BAND, g_buf);
-	if (r < 0) {
-		reply(c, "err shot 0x%08x", (unsigned)r);
-		return;
-	}
+	if (r < 0)
+		return reply(c, "err shot 0x%08x", (unsigned)r);
 	static const char hdr[] = "P6\n480 272\n255\n";
 	int total = (int)sizeof(hdr) - 1 + PVR_SHOT_W * PVR_SHOT_H * 3;
 	if (reply(c, "ppm %d", total) < 0 || send_all(c->s, hdr, sizeof(hdr) - 1) < 0 ||
 	    send_all(c->s, g_buf, PVR_BAND_BYTES) < 0)
-		return;
+		return -1;
 	int fails = 0;
 	for (int y = PVR_SHOT_BAND; y < PVR_SHOT_H; y += PVR_SHOT_BAND) {
 		if (pvrShotBand(idx, y, PVR_SHOT_BAND, g_buf) < 0) {
@@ -444,10 +443,11 @@ static void cmd_shot(Conn *c, const char *arg)
 			fails++;
 		}
 		if (send_all(c->s, g_buf, PVR_BAND_BYTES) < 0)
-			return;
+			return -1;
 	}
 	if (fails)
 		ulog("shot: %d band(s) failed mid-frame (sent black)", fails);
+	return 0;
 }
 
 /* stream [fps 1-30 (10)] [scale 1|2|4|8 (2)] | stream stop. Frames: 'F' flags(0) u32-LE len
@@ -494,6 +494,7 @@ static int stream_tick(Conn *c)
 		return 0;
 	}
 	g_st_next = now + 1000000u / (unsigned)g_st_fps;
+	act_set("streaming");
 	const uint8_t *p;
 	lock();
 	int len = stream_frame(g_st_idx, g_buf, &p);
@@ -655,16 +656,33 @@ static int dispatch(Conn *c, char *line)
 		return reply(c, "err empty");
 	const char *cmd = av[0];
 
+	/* what the on-screen banner shows under "REMOTE CONTROL ON"; polling commands (ping, info...) say nothing */
+	{
+		static const char *const k_act[] = { "shot", "stream", "launch", "killapp", "install", "uninstall",
+		    "ftp", "reboot", "restart", "shutdown", "brightness", "awake", "unlock" };
+		static const char *const k_in[] = { "btn", "touch", "mtouch", "rtouch", "stick", "swipe" };
+		char lab[40];
+		for (unsigned i = 0; i < sizeof(k_act) / sizeof(*k_act); i++)
+			if (str_eq(cmd, k_act[i])) {
+				if (ac > 1 && i >= 2 && i <= 6)
+					sceClibSnprintf(lab, sizeof(lab), "%s %s", cmd, av[1]);
+				else
+					sceClibSnprintf(lab, sizeof(lab), "%s", cmd);
+				act_set(lab);
+			}
+		for (unsigned i = 0; i < sizeof(k_in) / sizeof(*k_in); i++)
+			if (str_eq(cmd, k_in[i]))
+				act_set("input");
+	}
+
 	if (str_eq(cmd, "ping"))
 		return reply(c, "pong");
 	if (str_eq(cmd, "quit")) {
 		reply(c, "bye");
 		return -1;
 	}
-	if (str_eq(cmd, "shot")) {
-		cmd_shot(c, ac > 1 ? av[1] : NULL);
-		return 0;
-	}
+	if (str_eq(cmd, "shot"))
+		return cmd_shot(c, ac > 1 ? av[1] : NULL);
 	if (str_eq(cmd, "stream"))
 		return cmd_stream(c, ac, av);
 	if (str_eq(cmd, "btn")) {
@@ -801,10 +819,8 @@ static int dispatch(Conn *c, char *line)
 static void serve(Conn *c)
 {
 	char line[LINE_MAX];
-	set_timeouts(c->s, AUTH_TIMEO_US);
 	c->dl = sceKernelGetProcessTimeWide() + AUTH_DEADLINE_US;
 	int n = read_line(c, line);
-	c->dl = 0;
 	if (n < 0 || sceClibStrncmp(line, "auth ", 5) != 0 || !token_ok(line + 5)) {
 		ulog("client: auth failed");
 		reply(c, "err auth");
@@ -818,8 +834,8 @@ static void serve(Conn *c)
 	awake_session(AWAKE_MAIN, 1);
 	unlock();
 	ulog("client: authenticated (%d connected)", g_clients);
-	set_timeouts(c->s, IDLE_TIMEO_US);
 	while (!g_stop) {
+		c->dl = sceKernelGetProcessTimeWide() + IDLE_TIMEO_US;
 		n = read_line(c, line);
 		if (n == -3) {                       /* streaming, no command pending */
 			awake_activity();
@@ -851,6 +867,14 @@ static void serve(Conn *c)
 	ulog("client: disconnected");
 }
 
+/* The listener id is closed exactly once, by whoever swaps it to -1 first. */
+static void close_listener(void)
+{
+	int s = __atomic_exchange_n(&g_ls, -1, __ATOMIC_SEQ_CST);
+	if (s >= 0)
+		g_net.close(s);
+}
+
 static int client_thread(SceSize args, void *argp)
 {
 	Slot *sl = &g_slot[args == sizeof(int) ? *(int *)argp : 0];
@@ -878,7 +902,8 @@ static void reap(int all)
 static void hand_off(int cs)
 {
 	static const char busy[] = "err busy (too many clients)\n";
-	int max = g_lock >= 0 ? MAX_CLIENTS : 1, i;
+	int max = g_lock >= 0 ? MAX_CLIENTS : 1, i, one = 1;
+	g_net.setsockopt(cs, SCE_NET_SOL_SOCKET, SCE_NET_SO_NBIO, &one, sizeof(one));
 	reap(0);
 	for (i = 0; i < max && g_slot[i].state; i++)
 		;
@@ -963,8 +988,7 @@ static int server_thread(SceSize args, void *argp)
 			}
 			hand_off(cs);
 		}
-		g_ls = -1;
-		g_net.close(ls);
+		close_listener();
 		if (!g_stop)
 			sceKernelDelayThread(1000 * 1000);
 	}
@@ -996,13 +1020,10 @@ int server_start(void)
 void server_stop(void)
 {
 	g_stop = 1;
-	if (g_net.close) {                 /* unblock accept()/recv() */
-		int ls = g_ls;
-		for (int i = 0; i < MAX_CLIENTS; i++)
-			if (g_slot[i].state == 1)
-				g_net.close(g_slot[i].c.s);
-		if (ls >= 0) g_net.close(ls);
-	}
+	/* Unblock accept(). Client sockets are closed only by their own thread (no
+	 * double close of an id FTP may have reused); they poll g_stop within 20 ms. */
+	if (g_net.close)
+		close_listener();
 	if (g_thread >= 0) {
 		SceUInt to = 3 * 1000 * 1000;
 		if (sceKernelWaitThreadEnd(g_thread, NULL, &to) >= 0)

@@ -76,6 +76,36 @@ static inline void ovl_render(uint32_t *box)
 		}
 }
 
+/* Activity strip under the banner: one dark line of 8x8 text (current operation, from status.txt "act="). Rendered by
+ * the overlay thread into a spare buffer only when the text changes; the hook just copies rows (write-only). */
+#define OVL_ACT_PAD 2
+#define OVL_ACT_H   (2 * OVL_ACT_PAD + 8 + 1)
+#define OVL_ACT_MAX ((OVL_BOX_W - 2 * OVL_ACT_PAD - 1) >> 3)   /* chars that fit */
+_Static_assert(OVL_Y + OVL_BOX_H + OVL_ACT_H <= OVL_FB_H, "strip must fit");
+
+static inline int ovl_act_bit(const char *s, int n, int x, int y)
+{
+	x -= OVL_ACT_PAD;
+	y -= OVL_ACT_PAD;
+	if (x < 0 || y < 0 || y >= 8 || (x >> 3) >= n)
+		return 0;
+	unsigned char c = (unsigned char)s[x >> 3];
+	if (c < 0x20 || c > 0x7E)
+		return 0;
+	return (ovl_font[c - 0x20][y] >> (x & 7)) & 1;
+}
+
+static inline void ovl_render_act(uint32_t *buf, const char *s)
+{
+	int n = 0;
+	while (s[n] && n < OVL_ACT_MAX)
+		n++;
+	for (int y = 0; y < OVL_ACT_H; y++)
+		for (int x = 0; x < OVL_BOX_W; x++)
+			buf[y * OVL_BOX_W + x] = ovl_act_bit(s, n, x, y) ? OVL_FG2
+			    : (x > 0 && y > 0 && ovl_act_bit(s, n, x - 1, y - 1)) ? OVL_SHADOW : OVL_BG;
+}
+
 /* Why a frame is not drawn (diagnostic counters in ovl_main.c). Only the common format is drawn:
  * A8B8G8R8 (pixelformat 0), exactly 960x544, pitch 960..4096, 4-byte aligned non-NULL base, no
  * address wrap. Everything else (PSP emu scaling, 720x408 games, 10-bit) is skipped. */

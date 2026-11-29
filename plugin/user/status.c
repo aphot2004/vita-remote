@@ -102,6 +102,23 @@ static void run_cmds(void)
 		do_restart();
 }
 
+static char g_act[40];
+static volatile uint64_t g_act_t;
+
+void act_set(const char *label)
+{
+	uint64_t now = (uint64_t)sceKernelGetProcessTimeWide();
+	if (!label || !label[0])
+		return;
+	if (sceClibStrncmp(g_act, label, sizeof(g_act)) != 0) {   /* racy copy is fine: display text only */
+		int i = 0;
+		for (; label[i] && i < (int)sizeof(g_act) - 1; i++)
+			g_act[i] = (label[i] >= 0x20 && label[i] < 0x7F) ? label[i] : '?';
+		g_act[i] = 0;
+	}
+	g_act_t = now;
+}
+
 /* Status body without the uptime line (so change detection ignores the clock). */
 static int format(char *o, int cap, const char *crash)
 {
@@ -115,12 +132,40 @@ static int format(char *o, int cap, const char *crash)
 	char ftp[8];
 	if (fp > 0) sceClibSnprintf(ftp, sizeof(ftp), "%d", fp);
 	else        sceClibSnprintf(ftp, sizeof(ftp), "off");
+	char act[40] = "";
+	if (!sceClibStrncmp(inst, "run ", 4))
+		sceClibSnprintf(act, sizeof(act), "install %s", inst + 4);
+	else if ((uint64_t)sceKernelGetProcessTimeWide() - g_act_t < 4 * 1000 * 1000)
+		sceClibSnprintf(act, sizeof(act), "%s", g_act);
 	int n = sceClibSnprintf(o, cap,
 	        "ver=%s\nstate=on\nip=%s\nport=%d\nftp=%s\nclient=%d\nawake=%s\nawake_active=%d\nbatt=%d\n"
-	        "install=%s\ncrash=%s\n",
+	        "install=%s\ncrash=%s\nact=%s\n",
 	        PVR_VERSION, ip, PVR_PORT, ftp, server_client(), awake_mode(), awake_active(), batt,
-	        inst, crash);
+	        inst, crash, act);
 	return n < 0 ? 0 : n >= cap ? cap - 1 : n;
+}
+
+/* Write status.tmp, then rename it over status.txt, so Settings never reads a truncated file.
+ * If rename refuses an existing target, remove + rename (file missing for an instant = "unavailable",
+ * never a partial read). Without sceIoRename: the old in-place write. */
+static void write_status(const char *b, int n)
+{
+	int tmp = imp_ok((const void *)sceIoRename);
+	SceUID fd = sceIoOpen(tmp ? PVS_STATUS_T : PVS_STATUS, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
+	if (fd < 0)
+		return;
+	int w = sceIoWrite(fd, b, n);
+	sceIoClose(fd);
+	if (!tmp)
+		return;
+	if (w != n) {
+		sceIoRemove(PVS_STATUS_T);
+		return;
+	}
+	if (sceIoRename(PVS_STATUS_T, PVS_STATUS) < 0) {
+		sceIoRemove(PVS_STATUS);
+		sceIoRename(PVS_STATUS_T, PVS_STATUS);
+	}
 }
 
 static uint64_t last_scan;                           /* file scope: the host test resets it */
@@ -154,11 +199,7 @@ void status_tick(void)
 	last_write = now;
 	unsigned up = (unsigned)(now / 60000000ull);
 	n += sceClibSnprintf(cur + n, sizeof(cur) - n, "up=%uh%02um\n", up / 60, up % 60);
-	SceUID fd = sceIoOpen(PVS_STATUS, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
-	if (fd >= 0) {
-		sceIoWrite(fd, cur, n);
-		sceIoClose(fd);
-	}
+	write_status(cur, n);
 }
 
 /* Plugin switched off (boot or live): the Settings page shows "off" and sends no commands; a
@@ -169,9 +210,5 @@ void status_off(void)
 	sceIoMkdir(PVS_DIR, 0777);
 	sceIoRemove(PVS_CMD);
 	sceIoRemove(PVS_CMD_WORK);
-	SceUID fd = sceIoOpen(PVS_STATUS, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
-	if (fd >= 0) {
-		sceIoWrite(fd, b, sizeof(b) - 1);
-		sceIoClose(fd);
-	}
+	write_status(b, sizeof(b) - 1);
 }

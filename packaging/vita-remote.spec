@@ -5,7 +5,7 @@
 import glob, os, sys
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, os.pardir))
-VERSION = os.environ.get("VR_VERSION", "2.1.0")
+VERSION = os.environ.get("VR_VERSION", "2.2.0")
 CLIENT = os.path.join(ROOT, "client")
 mods = sorted(os.path.splitext(os.path.basename(p))[0] for p in glob.glob(os.path.join(CLIENT, "*.py")))
 DIST = os.path.join(ROOT, "dist")

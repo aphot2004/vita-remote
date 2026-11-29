@@ -503,7 +503,7 @@ static int token_eq(const char *a, const char *b)
 	int n = la < lb ? la : lb;
 	for (int i = 0; i < n; i++)
 		diff |= (unsigned char)(a[i] ^ b[i]);
-	return lb >= 16 && diff == 0;
+	return lb == 0 || (lb >= 16 && diff == 0);   /* lb == 0: open mode (no token) */
 }
 
 static int str_eq(const char *a, const char *b)
@@ -865,7 +865,7 @@ static int ftp_on(int ac, char **av, char *msg, int len)
 		if (!ok)
 			return sceClibSnprintf(msg, len, "err ftp ftp.token invalid (16-64 of [0-9A-Za-z_-])"), -1;
 		sceClibMemcpy(g_pass, b, n + 1);
-	} else if (server_token(g_pass, sizeof(g_pass)) < 16) {
+	} else if (server_token(g_pass, sizeof(g_pass)) < 0) {
 		return sceClibSnprintf(msg, len, "err ftp no token loaded"), -1;
 	}
 

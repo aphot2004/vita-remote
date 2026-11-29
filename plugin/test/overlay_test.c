@@ -12,6 +12,22 @@ static uint32_t fb[PITCH * OVL_FB_H + 16];
 int main(int argc, char **argv)
 {
 	/* format gate */
+	{   /* activity strip: lit pixels for text, opaque everywhere, long text clipped, empty text = all background */
+		static uint32_t b[OVL_BOX_W * OVL_ACT_H];
+		ovl_render_act(b, "install 12/34");
+		int lit = 0, bad = 0;
+		for (int i = 0; i < OVL_BOX_W * OVL_ACT_H; i++) {
+			lit += b[i] == OVL_FG2;
+			bad += (b[i] >> 24) != 0xFF;
+		}
+		assert(lit > 40 && !bad);
+		ovl_render_act(b, "this text is far too long to fit inside the banner width at all, clipped");
+		for (int y = 0; y < OVL_ACT_H; y++)
+			assert(b[y * OVL_BOX_W + OVL_BOX_W - 1] != OVL_FG2);
+		ovl_render_act(b, "");
+		for (int i = 0; i < OVL_BOX_W * OVL_ACT_H; i++)
+			assert(b[i] == OVL_BG);
+	}
 	assert(ovl_fb_ok(0x60000000u, 960, 0, 960, 544));
 	assert(ovl_fb_ok(0x60000000u, 1024, 0, 960, 544));
 	assert(!ovl_fb_ok(0, 960, 0, 960, 544));

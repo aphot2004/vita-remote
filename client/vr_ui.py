@@ -233,10 +233,10 @@ class UI:
         return s
 
     def connect(self, d):
-        token = (d.get("token") or "").strip() or self.token
+        token = (d.get("token") or "").strip() or self.token or "open"   # "open": plugin has no token.txt
         ip = (d.get("ip") or "").strip()
-        if not token or not re.fullmatch(IP4 + r"|localhost", ip, re.A):
-            raise vr.RemoteError("need a Vita IPv4 and a token (form field or --token-file)")
+        if not re.fullmatch(IP4 + r"|localhost", ip, re.A):
+            raise vr.RemoteError("need a Vita IPv4 address")
         if not (d.get("token") or "").strip() and not lan_ip(ip):       # a stored token is never sent to a public host
             raise vr.RemoteError("the stored token is only used for LAN/loopback addresses")
         fps, scale = int(d.get("fps", 15)), int(d.get("scale", 2))
@@ -873,7 +873,7 @@ dialog td{white-space:normal!important;text-align:left!important}dialog table td
 <main><section class="stagecol"><div class="card">
 <div class="stage" id="stage"><canvas id="screen" width="480" height="272" tabindex="0" aria-label="Vita screen: click = touch, drag = swipe, shift-click = queue multi-touch point"></canvas>
 <div id="hud" aria-hidden="true"><span id="hf">-- fps</span><span id="hk">-- KB/s</span><span id="hl" title="Vita command round trip (ping), timed on the server without queueing">RTT -- ms</span></div>
-<div id="idle"><div><div class="spin" hidden id="spin"></div><b id="idt">Not connected</b><br><span id="ids">Enter the Vita IP and token above, then press Connect.</span></div></div></div>
+<div id="idle"><div><div class="spin" hidden id="spin"></div><b id="idt">Not connected</b><br><span id="ids">Enter the Vita IP above (token only if you set one), then press Connect.</span></div></div></div>
 <div class="tools"><button type="button" class="g" id="fsb">Fullscreen</button><button type="button" class="g" id="intb" aria-pressed="true" title="Whole-number scaling keeps pixels crisp">Integer scale</button>
 <button type="button" class="g" id="hudb" aria-pressed="true">HUD</button><span class="sp"></span><button type="button" class="g" id="cpb">Copy</button><a id="save" class="abtn" href="/shot.png" download="vita.png">Save PNG</a></div>
 <div class="bar"><span id="rate">-- fps · -- KB/s</span><span id="last" aria-live="polite"></span></div>
@@ -1032,13 +1032,13 @@ function setIdle(t,sub,spin){$('idle').hidden=t==null;if(t==null)return;$('idt')
 function pillSet(c,t){$('pill').className=c;$('pilltx').textContent=t}
 // retries back off (1, 2, 4 .. 30 s) and only reset once frames flow: a session that connects and dies at once
 // (e.g. "stream busy": another client streams) used to reset the counter and reconnect ~10x per second forever
-function reconnect(s){if(!wasUp||userDc||!s.have_token&&!$('tok').value)return false;if(retry>=8)return false;
+function reconnect(s){if(!wasUp||userDc)return false;if(retry>=8)return false;
  if(!recBusy){recBusy=true;retry++;setTimeout(()=>{if(userDc){recBusy=false;return}post('/connect',{ip:$('ip').value||s.ip,fps:+$('fps').value,scale:+$('scale').value}).then(x=>{seq=0;show(x);if(!running)loop()}).catch(()=>{}).finally(()=>recBusy=false)},Math.min(30000,1000*2**(retry-1)))}return true}
 function show(s){stat=s;if(!$('ip').value&&s.ip)$('ip').value=s.ip;
  if(s.connected){wasUp=true;if(s.fps>0)retry=0;pillSet('ok','Connected · '+s.ip);setIdle(null)}
  else if(reconnect(s)){pillSet('rec','Reconnecting · '+(s.ip||$('ip').value)+' ('+retry+'/8)');setIdle('Reconnecting…','Lost the Vita; retrying with the saved token.',true);lat=null}
  else if(wasUp&&!userDc){pillSet('off','Unplugged · '+(s.ip||$('ip').value));setIdle('Vita unplugged','Check Wi-Fi, the plugin and the IP, then Connect.')}
- else{pillSet('off','Not connected');setIdle('Not connected','Enter the Vita IP and token above, then press Connect.')}
+ else{pillSet('off','Not connected');setIdle('Not connected','Enter the Vita IP above (token only if you set one), then press Connect.')}
  if(!s.connected){$('hf').textContent='-- fps';$('hk').textContent='-- KB/s';$('hl').textContent='RTT -- ms'}
  $('th').textContent=s.have_token?'(optional, server has one)':'';
  $('mrec').textContent=s.recording?'Recording '+s.recording+'…':'Record';$('mrec').classList.toggle('d',!!s.recording);

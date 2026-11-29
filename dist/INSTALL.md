@@ -21,7 +21,7 @@ Reboot. Loading the config needs a full reboot, not a refresh.
 - **Disable:** delete `ux0:data/pvremote/enabled`, then reboot.
 - **Safe mode (recommended switch): create `ur0:data/pvremote/disable`.** ur0 is always mounted, even when the kernel module loads before ux0, so both modules see it. `ux0:data/pvremote/disable` also works for the user module and for kernel touch hooking, but the kernel may load before ux0 is mounted and miss it at boot. In safe mode both modules return right away and arm nothing. Safe mode wins over `enabled`.
 
-The first enabled boot writes `ux0:data/pvremote/token.txt`, a 128-bit random token in hex. Download it to the Mac. The plugin never logs or sends the token.
+By default there is no password (open mode): anyone on the network can connect. To require one, create `ux0:data/pvremote/token.txt` holding 16-64 characters of `[0-9A-Za-z_-]` and reboot. The plugin never logs or sends the token.
 
 ## Use from the Mac
 

@@ -12,7 +12,7 @@ IP addresses are examples. `vita-remote` means the app binary or `python3 client
 | Browser did not open | Copy the address printed in the app window (for example `http://127.0.0.1:8080/`) into your browser. |
 | Port 8080 already in use | The app picks another free port automatically and prints it. To force one: start it from a terminal with `--port 8090`. |
 | "Connect failed: Connection refused" or timeout | The Vita is asleep (sleep drops Wi-Fi), the plugin is off or not up yet, or the IP changed (DHCP). Wake the Vita, check the IP, wait for the plugin (below). |
-| "need a Vita IPv4 and a token" | Paste the whole content of `token.txt` into Token. |
+| "auth failed" | The Vita has a `token.txt`: paste its whole content into Token, or delete `ux0:data/pvremote/token.txt` over VitaShell FTP and reboot to go back to open mode. |
 
 ## The Vita
 
@@ -25,6 +25,6 @@ IP addresses are examples. `vita-remote` means the app binary or `python3 client
 | Vita does not boot / crashes at boot | Hold **L** while powering on: taiHEN skips all plugins. Start VitaShell, press SELECT (FTP on port 1337), and restore `config.txt` from the backup (`ur0:tai/config.txt.bak-<time>`, or the copy in `~/.vita-remote/backups` / `%APPDATA%\vita-remote\backups`), or delete the `plusvita_remote` lines. |
 | Want it off right now | Settings > Network > Vita Remote > off, or delete `ux0:data/pvremote/enabled` and restart, or create `ur0:data/pvremote/disable`. |
 | Firmware shows 3.73 but my Vita is 3.65 | Normal: HENkaku reports 3.73 to apps. `doctor` and the Device panel show the real version. |
-| Lost `token.txt` | VitaShell FTP (port 1337), download `ux0:data/pvremote/token.txt` again. Delete it and restart the plugin to get a new token. |
+| Lost `token.txt` | VitaShell FTP (port 1337), download `ux0:data/pvremote/token.txt` again, or delete it and reboot: no token file means open mode (no password). |
 
 More developer-level fixes: [GUIDE.md](GUIDE.md#troubleshooting).

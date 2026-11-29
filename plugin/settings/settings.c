@@ -17,12 +17,14 @@
  * status is unavailable (plugin not running), so no command can be left for a later boot.
  */
 #include <psp2/kernel/modulemgr.h>
+#include <psp2/kernel/processmgr.h>
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
 #include <taihen.h>
 #include "../pvstatus.h"
 
 #define ENABLED_FILE "ux0:data/pvremote/enabled"
+#define OVL_OFF_FILE "ux0:data/pvremote/overlay.off"   /* present = banner hidden (overlay module checks it) */
 #define ENABLED_UR0  "ur0:data/pvremote/enabled"   /* mirror for the overlay module (best effort) */
 #define CATEGORY "/CONFIG/PVREMOTE"
 #define PAGE_MAX 32768
@@ -41,6 +43,7 @@ static const char PV_GROUP[] =
  "<button id=\"pv_i_state\" title=\"pv_i_state\" icon=\"tex_spanner\" hint=\"pv_h_info\"/>"
  "<button id=\"pv_i_crash\" title=\"pv_i_crash\" icon=\"tex_spanner\" hint=\"pv_h_info\"/>"
  "<toggle_switch id=\"pv_enable\" title=\"pv_t_enable\" icon=\"tex_spanner\" hint=\"pv_h_enable\" key=\"" CATEGORY "/enabled\"/>"
+ "<toggle_switch id=\"pv_banner\" title=\"pv_t_banner\" icon=\"tex_spanner\" hint=\"pv_h_banner\" key=\"" CATEGORY "/banner\"/>"
  "<toggle_switch id=\"pv_ftp\" title=\"pv_t_ftp\" icon=\"tex_spanner\" hint=\"pv_h_ftpsw\" key=\"" CATEGORY "/ftp\"/>"
  "<list id=\"pv_awake\" title=\"pv_t_awake\" icon=\"tex_spanner\" hint=\"pv_h_awake\" key=\"" CATEGORY "/awake\">"
   "<list_item id=\"pv_aw0\" title=\"pv_l_auto\" value=\"0\"/>"
@@ -63,8 +66,15 @@ static int g_st_n = -1;            /* <0 = unavailable */
 static int g_ftp_on, g_awake;      /* last known/selected values for the RegMgr get hook */
 static const char *const k_awake[3] = { "auto", "on", "off" };
 
+static int stub_ok(const void *fn);
+
 static void load_status(void)
 {
+	/* At most one read per second after a good load (the first info row asks on every draw). */
+	static SceUInt64 last;
+	SceUInt64 now = stub_ok(sceKernelGetProcessTimeWide) ? (SceUInt64)sceKernelGetProcessTimeWide() : 0;
+	if (now && last && g_st_n >= 0 && now - last < 1000000u) return;
+	last = 0;
 	g_st_n = -1;
 	SceUID fd = sceIoOpen(PVS_STATUS, SCE_O_RDONLY, 0);
 	if (fd < 0) return;
@@ -74,6 +84,7 @@ static void load_status(void)
 	if (n <= 0 || pvs_get(g_st, n, "ver", v, sizeof(v)) <= 0) return;   /* partial/garbage = unavailable */
 	if (pvs_get(g_st, n, "state", v, sizeof(v)) > 0 && s_eqn(v, "off", 4)) return;   /* plugin switched off */
 	g_st_n = n;
+	last = now;
 	g_ftp_on = pvs_get(g_st, n, "ftp", v, sizeof(v)) > 0 && !s_eqn(v, "off", 4);
 	g_awake = 0;
 	pvs_get(g_st, n, "awake", v, sizeof(v));
@@ -139,6 +150,8 @@ static const u16 *pv_text(const char *id)
 	if (s_eqn(id, "pv_t_title", 11)) t = "Vita Remote";
 	else if (s_eqn(id, "pv_t_enable", 12)) t = "Enable Vita Remote";
 	else if (s_eqn(id, "pv_h_enable", 12)) t = "Off: nothing runs (no server, FTP, stay-awake or banner). Turning off applies immediately; turning on needs a console restart.";
+	else if (s_eqn(id, "pv_t_banner", 12)) t = "Show on-screen banner";
+	else if (s_eqn(id, "pv_h_banner", 12)) t = "The top-left \"remote control enabled\" notice. Off hides it; the plugin keeps running.";
 	else if (s_eqn(id, "pv_t_ftp", 9)) t = "FTP server";
 	else if (s_eqn(id, "pv_h_ftpsw", 11)) t = "Starts/stops the plugin's FTP server (default port 2121). Needs the plugin running.";
 	else if (s_eqn(id, "pv_t_awake", 11)) t = "Stay awake";
@@ -193,6 +206,7 @@ static int get_hook(const char *cat, const char *name, int *val)
 		SceIoStat st;
 		*val = 0;
 		if (name && s_eqn(name, "enabled", 8)) *val = sceIoGetstat(ENABLED_FILE, &st) >= 0;
+		else if (name && s_eqn(name, "banner", 7)) *val = sceIoGetstat(OVL_OFF_FILE, &st) < 0;
 		else if (name && s_eqn(name, "ftp", 4)) *val = g_ftp_on;
 		else if (name && s_eqn(name, "awake", 6)) *val = g_awake;
 		return 0;
@@ -214,6 +228,13 @@ static int set_hook(const char *cat, const char *name, int v)
 			} else {   /* the running plugin sees this within ~4 s and stops everything (user/onoff.c) */
 				sceIoRemove(ENABLED_FILE);
 				sceIoRemove(ENABLED_UR0);
+			}
+		} else if (name && s_eqn(name, "banner", 7)) {
+			if (v) sceIoRemove(OVL_OFF_FILE);
+			else {
+				sceIoMkdir("ux0:data/pvremote", 0777);
+				SceUID fd = sceIoOpen(OVL_OFF_FILE, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
+				if (fd >= 0) sceIoClose(fd);
 			}
 		} else if (name && s_eqn(name, "ftp", 4)) {
 			send_cmd(v ? PVC_FTP_ON : PVC_FTP_OFF);
@@ -242,7 +263,7 @@ static int info_hook(const char *cat, void *info, int unk)
 
 static void *text_hook(void *arg, char **msg)
 {
-	if (msg && *msg) { const u16 *t = pv_text(*msg); if (t) return (void *)t; }
+	if (msg && *msg && s_eqn(*msg, "pv_", 3)) { const u16 *t = pv_text(*msg); if (t) return (void *)t; }
 	return TAI_CONTINUE(void *, r_text, arg, msg);
 }
 

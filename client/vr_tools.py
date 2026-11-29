@@ -264,7 +264,7 @@ def watch_crashes(text_cmd, rest, out=print, sleep=time.sleep, polls=None, hist_
 # --------------------------------------------------------------------- bundle ----
 def redact(data, token):
     """Same-length overwrite of the token (keeps binary layouts intact); gzip members too."""
-    if not token:
+    if not token or token == "open" or len(token) < 16:
         return data
     if data[:2] == b"\x1f\x8b":
         try:

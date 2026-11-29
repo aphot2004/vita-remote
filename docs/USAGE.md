@@ -1,16 +1,16 @@
 # Using Vita Remote
 
-A walkthrough for first-time users. It assumes the plugin is installed on the Vita and you have `token.txt` (README, Quick start steps 1 and 2). IP addresses here are examples: use your Vita's.
+A walkthrough for first-time users. It assumes the plugin is installed on the Vita and the Vita has rebooted once (README, Quick start steps 1 and 2). No token is needed unless you made a `token.txt`. IP addresses here are examples: use your Vita's.
 
 ## Connect
 
 1. On the Vita: make sure Vita Remote is on (Settings > Network > Vita Remote, or the file `ux0:data/pvremote/enabled` exists) and the Vita is awake and on Wi-Fi.
 2. On your computer: double-click **Vita Remote**. A window (Terminal on macOS, a console on Windows/Linux) shows the address, for example `http://127.0.0.1:8080/`, and your browser opens it. If 8080 is in use, another port is picked: use the address shown.
 3. In the page header, type the Vita's IP (Settings > Network > Wi-Fi Settings > the network > Connection Status, or the address VitaShell shows when you press SELECT).
-4. Open `token.txt` in a text editor, copy everything, paste it into **Token**. Spaces and line breaks around it are ignored.
+4. Leave **Token** empty. Only fill it if you created a `token.txt` on the Vita (spaces and line breaks around it are ignored).
 5. Press **Connect**. The status pill turns green and the screen appears.
 
-The app remembers the IP for next time (in `config.json`: `~/.vita-remote/` on macOS/Linux, `%APPDATA%\vita-remote\` on Windows). It never saves the token: paste it again after restarting the app, or start it from a terminal with `--token-file path/to/token.txt`.
+The app remembers the IP for next time (in `config.json`: `~/.vita-remote/` on macOS/Linux, `%APPDATA%\vita-remote\` on Windows). It never saves the token: paste it again (if you use one) after restarting the app, or start it from a terminal with `--token-file path/to/token.txt`.
 
 The page is only reachable from your own computer (it listens on 127.0.0.1).
 
@@ -38,7 +38,7 @@ The page is only reachable from your own computer (it listens on 127.0.0.1).
 
 ## Turning it off
 
-Vita Remote gives remote control of the console to anyone on your network who has the token, so switch it off when you are done:
+Vita Remote gives remote control of the console to anyone on your network (unless you set a `token.txt`), so switch it off when you are done:
 
 - **On the Vita:** Settings > Network > Vita Remote > off (optional Settings module). It stops within a few seconds; turning it back on needs a restart.
 - **Without the Settings module:** delete `ux0:data/pvremote/enabled` (VitaShell or the Files tab) and restart.

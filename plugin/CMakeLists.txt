@@ -89,7 +89,7 @@ vita_create_self(plusvita_remote.suprx plusvita_remote
 # ---- Settings page module (Settings app only, *NPXS10015) ----------------------
 # Separate target: a bug here can only affect the Settings app. Remove from config to disable.
 add_executable(plusvita_remote_settings settings/settings.c)
-target_link_libraries(plusvita_remote_settings taihen_stub SceIofilemgr_stub_weak)
+target_link_libraries(plusvita_remote_settings taihen_stub SceIofilemgr_stub_weak SceProcessmgr_stub_weak)
 target_link_options(plusvita_remote_settings PRIVATE -nostartfiles -Wl,-Tdata=0x81100000)
 vita_create_self(plusvita_remote_settings.suprx plusvita_remote_settings
   CONFIG ${CMAKE_SOURCE_DIR}/settings/settings.yml UNSAFE)

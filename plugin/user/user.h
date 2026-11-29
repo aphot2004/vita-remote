@@ -57,6 +57,7 @@ int  server_trylock(void);                /* 1 = got the command lock (never blo
 void server_unlock(void);
 
 /* ---- status.c: status.txt / cmd.txt for the Settings page (pvstatus.h) ---- */
+void act_set(const char *label);          /* current operation shown under the on-screen banner (4 s) */
 void status_tick(void);                   /* once a second, awake thread */
 void status_off(void);                    /* final status.txt "state=off"; drops pending cmd.txt */
 

@@ -70,7 +70,8 @@ cc -std=gnu99 -Wall -Wno-unused-function -I"$HERE/shim" -o "$ROOT/onoff_test" "$
 # TCP server: real server.c/stream.c, 3 concurrent clients, single stream owner, session counts.
 mkdir -p "$ROOT/srv"
 cc -std=gnu99 -Wall -Wno-unused-function -I"$HERE/shim" -o "$ROOT/server_test" "$HERE/server_test.c" -lpthread
-python3 "$HERE/server_e2e.py" "$ROOT/server_test" "$ROOT/srv" 2>/dev/null
+# FTP_SHIM_NO_TIMEO: socket timeouts never fire (fw 3.65 model); the server must poll.
+FTP_SHIM_NO_TIMEO=1 python3 "$HERE/server_e2e.py" "$ROOT/server_test" "$ROOT/srv" 2>"$ROOT/srv.err" || { tail -20 "$ROOT/srv.err"; exit 1; }
 
 # plugin manager: ur0:tai/config.txt parse/toggle logic (client/vr_tools.py).
 python3 "$HERE/../../client/vr_tools.py" selftest

@@ -248,7 +248,7 @@ def read_token(args):
             return f.read().strip()
     if os.environ.get("VITA_TOKEN"):
         return os.environ["VITA_TOKEN"].strip()
-    sys.exit("no token: use --token, --token-file, VITA_TOKEN or VITA_TOKEN_FILE")
+    return "open"   # no token given: fine when the plugin is in open mode (no token.txt on the Vita)
 
 
 REAR_KEYS = {"l2": "60,60", "r2": "900,60"}
